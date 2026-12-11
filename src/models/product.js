@@ -73,7 +73,7 @@ const validateProduct = (data, isUpdate = false) => {
 };
 
 export const findAll = (filters = {}) => {
-  let filtered = [...products];
+  let filtered = [...products].filter(p => p.archivedAt === null);
 
   if (filters.category) {
     filtered = filtered.filter(p => p.category === filters.category);
@@ -103,10 +103,16 @@ export const findAll = (filters = {}) => {
 };
 
 export const findById = (id) => {
-  return products.find(p => p.id === id);
+  const product = products.find(p => p.id === id);
+  return product && product.archivedAt === null ? product : undefined;
 };
 
 export const findBySku = (sku) => {
+  const product = products.find(p => p.sku === sku && p.archivedAt === null);
+  return product;
+};
+
+const findBySkuIncludingArchived = (sku) => {
   return products.find(p => p.sku === sku);
 };
 
@@ -119,7 +125,7 @@ export const create = (data) => {
     throw error;
   }
 
-  if (findBySku(data.sku)) {
+  if (findBySkuIncludingArchived(data.sku)) {
     const error = new Error('SKU already exists');
     error.statusCode = 409;
     throw error;
@@ -134,7 +140,8 @@ export const create = (data) => {
     price: Number(data.price.toFixed(2)),
     stock: data.stock || 0,
     status: data.status || 'active',
-    createdAt: new Date()
+    createdAt: new Date(),
+    archivedAt: null
   };
 
   products.push(product);
@@ -158,7 +165,7 @@ export const update = (id, patch) => {
   }
 
   if (patch.sku && patch.sku !== product.sku) {
-    const existingSku = findBySku(patch.sku);
+    const existingSku = findBySkuIncludingArchived(patch.sku);
     if (existingSku) {
       const error = new Error('SKU already exists');
       error.statusCode = 409;
@@ -178,14 +185,35 @@ export const update = (id, patch) => {
 };
 
 export const remove = (id) => {
-  const index = products.findIndex(p => p.id === id);
-  if (index === -1) {
+  const product = products.find(p => p.id === id);
+  if (!product) {
     const error = new Error('Product not found');
     error.statusCode = 404;
     throw error;
   }
-  products.splice(index, 1);
+  if (product.archivedAt !== null) {
+    const error = new Error('Product not found');
+    error.statusCode = 404;
+    throw error;
+  }
+  product.archivedAt = new Date();
   return true;
+};
+
+export const restore = (id) => {
+  const product = products.find(p => p.id === id);
+  if (!product) {
+    const error = new Error('Product not found');
+    error.statusCode = 404;
+    throw error;
+  }
+  if (product.archivedAt === null) {
+    const error = new Error('Product is not archived');
+    error.statusCode = 400;
+    throw error;
+  }
+  product.archivedAt = null;
+  return product;
 };
 
 export const clearAll = () => {
